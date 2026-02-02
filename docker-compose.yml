@@ -1,0 +1,186 @@
+services:
+  # Infrastructure
+  mongodb:
+    image: mongo:6
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - cinestream
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    networks:
+      - cinestream
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - cinestream
+
+  # Microservices
+  api-gateway:
+    build:
+      context: .
+      dockerfile: ./services/api-gateway/Dockerfile
+    ports:
+      - "3001:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - AUTH_SERVICE_URL=http://auth-service:4001
+      - USER_SERVICE_URL=http://user-service:4002
+      - CONTENT_SERVICE_URL=http://content-service:4003
+      - INTERACTION_SERVICE_URL=http://interaction-service:4004
+      - NOTIFICATION_SERVICE_URL=http://notification-service:4005
+      - REDIS_URL=redis://redis:6379
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+    env_file:
+      - ./services/api-gateway/.env
+    depends_on:
+      - mongodb
+      - redis
+      - rabbitmq
+    networks:
+      - cinestream
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: ./services/auth-service/Dockerfile
+    ports:
+      - "4001:4001"
+    environment:
+      - NODE_ENV=production
+      - PORT=4001
+      - JWT_SECRET=your-super-secret-jwt-key-here
+      - MONGO_URI=mongodb://mongodb:27017/cinestream_auth
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+      - REDIS_URL=redis://redis:6379
+    env_file:
+      - ./services/auth-service/.env
+    depends_on:
+      - mongodb
+      - redis
+      - rabbitmq
+    networks:
+      - cinestream
+
+  user-service:
+    build:
+      context: .
+      dockerfile: ./services/user-service/Dockerfile
+    ports:
+      - "4002:4002"
+    environment:
+      - NODE_ENV=production
+      - PORT=4002
+      - MONGO_URI=mongodb://mongodb:27017/cinestream_users
+      - AUTH_SERVICE_URL=http://auth-service:4001
+      - CONTENT_SERVICE_URL=http://content-service:4003
+      - INTERACTION_SERVICE_URL=http://interaction-service:4004
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+      - REDIS_URL=redis://redis:6379
+    env_file:
+      - ./services/user-service/.env
+    depends_on:
+      - mongodb
+      - redis
+      - rabbitmq
+      - auth-service
+    networks:
+      - cinestream
+
+  content-service:
+    build:
+      context: .
+      dockerfile: ./services/content-service/Dockerfile
+    ports:
+      - "4003:4003"
+    environment:
+      - NODE_ENV=production
+      - PORT=4003
+      - MONGO_URI=mongodb://mongodb:27017/cinestream_content
+      - REDIS_URL=redis://redis:6379
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+      - AUTH_SERVICE_URL=http://auth-service:4001
+      # - TMDB_API_KEY=api_key_here
+    env_file:
+      - ./services/content-service/.env
+    depends_on:
+      - mongodb
+      - redis
+      - rabbitmq
+    networks:
+      - cinestream
+
+  interaction-service:
+    build:
+      context: .
+      dockerfile: ./services/interaction-service/Dockerfile
+    ports:
+      - "4004:4004"
+    environment:
+      - NODE_ENV=production
+      - PORT=4004
+      - MONGO_URI=mongodb://mongodb:27017/cinestream_interactions
+      - AUTH_SERVICE_URL=http://auth-service:4001
+      - REDIS_URL=redis://redis:6379
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+    env_file:
+      - ./services/interaction-service/.env
+    depends_on:
+      - mongodb
+      - redis
+      - rabbitmq
+    networks:
+      - cinestream
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: ./services/notification-service/Dockerfile
+    ports:
+      - "4005:4005"
+    environment:
+      - NODE_ENV=production
+      - PORT=4005
+      - MONGO_URI=mongodb://mongodb:27017/cinestream_notifications
+      - REDIS_URL=redis://redis:6379
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+      - AUTH_SERVICE_URL=http://auth-service:4001
+      - USER_SERVICE_URL=http://user-service:4002
+    env_file:
+      - ./services/notification-service/.env
+    depends_on:
+      - mongodb
+      - redis
+      - rabbitmq
+    networks:
+      - cinestream
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        - NEXT_PUBLIC_BACKEND_URL=http://localhost:3001
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_BACKEND_URL=http://localhost:3001
+    networks:
+      - cinestream
+
+volumes:
+  mongodb_data:
+
+networks:
+  cinestream:
+    driver: bridge

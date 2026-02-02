@@ -1,0 +1,12 @@
+node_modules
+.git
+.next
+dist
+build
+*.log
+.env
+.env.*
+!.env.example
+frontend/node_modules
+services/*/node_modules
+shared/node_modules
